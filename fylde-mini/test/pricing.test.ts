@@ -18,6 +18,21 @@ describe("isPriceLockActive", () => {
     const dispatched = new Date(now.getTime() - 25 * DAY - 60 * 60 * 1000);
     expect(isPriceLockActive(dispatched, now)).toBe(false);
   });
+
+  it("expires at exactly 25 days after dispatch", () => {
+    const dispatched = new Date(now.getTime() - 25 * DAY);
+    expect(isPriceLockActive(dispatched, now)).toBe(false);
+  });
+
+  it("remains active one millisecond before expiry", () => {
+    const dispatched = new Date(now.getTime() - 25 * DAY + 1);
+    expect(isPriceLockActive(dispatched, now)).toBe(true);
+  });
+
+  it("is off when the dispatch date is in the future", () => {
+    const dispatched = new Date(now.getTime() + DAY);
+    expect(isPriceLockActive(dispatched, now)).toBe(false);
+  });
 });
 
 describe("computeTotals", () => {
