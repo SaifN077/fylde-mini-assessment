@@ -58,4 +58,16 @@ describe("computeTotals", () => {
     expect(t.delivery).toBe("4.99");
     expect(t.total).toBe("222.99");
   });
+
+  it("calculates included VAT for multiple taxable items", () => {
+    const t = computeTotals(
+      [{ productId: 3, quantity: 3, unitPrice: "12.00" }],
+      db.products,
+      "4.99",
+    );
+
+    expect(t.subtotal).toBe("36.00");
+    expect(t.vat).toBe("6.00");
+    expect(t.total).toBe("40.99");
+  });
 });
