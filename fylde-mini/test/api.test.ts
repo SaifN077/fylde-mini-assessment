@@ -213,4 +213,128 @@ describe("API", () => {
     expect(order.status).toBe("dispatched");
     expect(db.users.find((u) => u.id === "u_alice")?.credit).toBe("5.00");
   });
+
+  it("only awards referral credit once across separate orders", async () => {
+    for (let i = 1; i <= 2; i++) {
+      const created = await post(
+        "/orders",
+        { lines: [{ productId: 1, quantity: 1 }] },
+        { "x-user-id": "u_bob" },
+      );
+
+      expect(created.status).toBe(201);
+
+      const json = (await created.json()) as {
+        data: { id: number };
+      };
+
+      const payment = await post(
+        "/webhooks/payment",
+        {
+          orderId: json.data.id,
+          paymentId: `referral-payment-${i}`,
+          status: "paid",
+        },
+        { "x-webhook-secret": WEBHOOK_SECRET },
+      );
+
+      expect(payment.status).toBe(200);
+      expect(db.users.find((u) => u.id === "u_alice")?.credit).toBe("5.00");
+    }
+  });
+
+  it("does not award another referral reward after a previous order is dispatched", async () => {
+    const first = await post(
+      "/orders",
+      { lines: [{ productId: 1, quantity: 1 }] },
+      { "x-user-id": "u_bob" },
+    );
+
+    expect(first.status).toBe(201);
+
+    const firstJson = (await first.json()) as {
+      data: { id: number };
+    };
+
+    const firstPayment = await post(
+      "/webhooks/payment",
+      {
+        orderId: firstJson.data.id,
+        paymentId: "dispatch-payment-001",
+        status: "paid",
+      },
+      { "x-webhook-secret": WEBHOOK_SECRET },
+    );
+
+    expect(firstPayment.status).toBe(200);
+    expect(db.users.find((u) => u.id === "u_alice")?.credit).toBe("5.00");
+
+    const order = db.orders.find((o) => o.id === firstJson.data.id);
+
+    if (!order) throw new Error("Order not found");
+
+    order.status = "dispatched";
+    order.dispatchedAt = new Date();
+
+    const second = await post(
+      "/orders",
+      { lines: [{ productId: 1, quantity: 1 }] },
+      { "x-user-id": "u_bob" },
+    );
+
+    expect(second.status).toBe(201);
+
+    const secondJson = (await second.json()) as {
+      data: { id: number };
+    };
+
+    const secondPayment = await post(
+      "/webhooks/payment",
+      {
+        orderId: secondJson.data.id,
+        paymentId: "dispatch-payment-002",
+        status: "paid",
+      },
+      { "x-webhook-secret": WEBHOOK_SECRET },
+    );
+
+    expect(secondPayment.status).toBe(200);
+    expect(db.users.find((u) => u.id === "u_alice")?.credit).toBe("5.00");
+  });
+
+  it("allows the first referral reward when another order is still pending", async () => {
+    const pending = await post(
+      "/orders",
+      { lines: [{ productId: 1, quantity: 1 }] },
+      { "x-user-id": "u_bob" },
+    );
+
+    expect(pending.status).toBe(201);
+    expect(db.users.find((u) => u.id === "u_alice")?.credit).toBe("0.00");
+
+    const created = await post(
+      "/orders",
+      { lines: [{ productId: 1, quantity: 1 }] },
+      { "x-user-id": "u_bob" },
+    );
+
+    expect(created.status).toBe(201);
+
+    const json = (await created.json()) as {
+      data: { id: number };
+    };
+
+    const payment = await post(
+      "/webhooks/payment",
+      {
+        orderId: json.data.id,
+        paymentId: "pending-payment-001",
+        status: "paid",
+      },
+      { "x-webhook-secret": WEBHOOK_SECRET },
+    );
+
+    expect(payment.status).toBe(200);
+    expect(db.users.find((u) => u.id === "u_alice")?.credit).toBe("5.00");
+  });
 });
