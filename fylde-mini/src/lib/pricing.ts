@@ -15,11 +15,19 @@ export function lastSinglePenDispatch(
   const singlePenIds = new Set(
     products.filter((p) => p.singlePen).map((p) => p.id),
   );
-  const match = orders.find(
-    (o) =>
+
+  const match = orders.find((o) => {
+    const line = o.lines[0];
+
+    return (
       o.dispatchedAt !== null &&
-      o.lines.some((l) => singlePenIds.has(l.productId)),
-  );
+      o.lines.length === 1 &&
+      line !== undefined &&
+      line.quantity === 1 &&
+      singlePenIds.has(line.productId)
+    );
+  });
+
   return match?.dispatchedAt ?? null;
 }
 
@@ -44,6 +52,7 @@ export function unitPriceFor(product: Product, lockActive: boolean): Money {
   if (product.singlePen && lockActive && product.lockPrice) {
     return product.lockPrice;
   }
+
   return product.standardPrice;
 }
 
@@ -66,14 +75,20 @@ export function computeTotals(
 ): Totals {
   let subtotal = 0;
   let vat = 0;
+
   for (const line of lines) {
     const product = products.find((p) => p.id === line.productId);
+
     if (!product) throw new Error(`Unknown product ${line.productId}`);
+
     const lineTotal = Number(line.unitPrice) * line.quantity;
+
     subtotal += lineTotal;
     vat += (lineTotal * product.vatRate) / (100 + product.vatRate);
   }
-   const total = subtotal + Number(delivery);
+
+  const total = subtotal + Number(delivery);
+
   return {
     subtotal: subtotal.toFixed(2),
     vat: vat.toFixed(2),

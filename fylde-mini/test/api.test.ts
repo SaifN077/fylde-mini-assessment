@@ -354,4 +354,116 @@ describe("API", () => {
       expect(db.orders.length).toBe(orderCount);
     },
   );
+
+  describe("single-pen price lock eligibility", () => {
+    beforeEach(async () => {
+      const created = await post(
+        "/orders",
+        { lines: [{ productId: 1, quantity: 1 }] },
+        { "x-user-id": "u_alice" },
+      );
+
+      expect(created.status).toBe(201);
+
+      const json = (await created.json()) as {
+        data: { id: number };
+      };
+
+      const payment = await post(
+        "/webhooks/payment",
+        {
+          orderId: json.data.id,
+          paymentId: "price-lock-payment",
+          status: "paid",
+        },
+        { "x-webhook-secret": WEBHOOK_SECRET },
+      );
+
+      expect(payment.status).toBe(200);
+
+      const order = db.orders.find((o) => o.id === json.data.id);
+
+      if (!order) throw new Error("Order not found");
+
+      order.status = "dispatched";
+      order.dispatchedAt = new Date(
+        Date.now() - 10 * 24 * 60 * 60 * 1000,
+      );
+    });
+
+    it("applies the locked price to an eligible single-pen reorder", async () => {
+      const product = db.products.find((p) => p.id === 1);
+
+      if (!product || !product.lockPrice) {
+        throw new Error("Price-lock product not found");
+      }
+
+      const res = await post(
+        "/orders",
+        { lines: [{ productId: 1, quantity: 1 }] },
+        { "x-user-id": "u_alice" },
+      );
+
+      expect(res.status).toBe(201);
+
+      const json = (await res.json()) as {
+        data: { lines: { unitPrice: string }[] };
+      };
+
+      expect(json.data.lines[0]?.unitPrice).toBe(product.lockPrice);
+    });
+
+    it("charges the standard price when multiple pens are ordered", async () => {
+      const product = db.products.find((p) => p.id === 1);
+
+      if (!product) throw new Error("Product not found");
+
+      const res = await post(
+        "/orders",
+        { lines: [{ productId: 1, quantity: 2 }] },
+        { "x-user-id": "u_alice" },
+      );
+
+      expect(res.status).toBe(201);
+
+      const json = (await res.json()) as {
+        data: {
+          lines: { unitPrice: string }[];
+          total: string;
+        };
+      };
+
+      expect(json.data.lines[0]?.unitPrice).toBe(product.standardPrice);
+      expect(json.data.total).toBe("302.99");
+    });
+
+    it("charges the standard pen price when ordered alongside another product", async () => {
+      const product = db.products.find((p) => p.id === 1);
+
+      if (!product) throw new Error("Product not found");
+
+      const res = await post(
+        "/orders",
+        {
+          lines: [
+            { productId: 1, quantity: 1 },
+            { productId: 3, quantity: 1 },
+          ],
+        },
+        { "x-user-id": "u_alice" },
+      );
+
+      expect(res.status).toBe(201);
+
+      const json = (await res.json()) as {
+        data: {
+          lines: { productId: number; unitPrice: string }[];
+        };
+      };
+
+      const pen = json.data.lines.find((l) => l.productId === 1);
+
+      expect(pen?.unitPrice).toBe(product.standardPrice);
+    });
+  });
 });

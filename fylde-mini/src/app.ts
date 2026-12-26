@@ -56,8 +56,21 @@ app.post("/orders", async (c) => {
   const parsed = createOrderSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "Invalid body" }, 400);
 
-  const history = db.orders.filter((o) => o.userId === userId);
-  const lockActive = isPriceLockActive(
+ const history = db.orders.filter((o) => o.userId === userId);
+
+const requestedLine = parsed.data.lines[0];
+
+const isSinglePenOrder =
+  parsed.data.lines.length === 1 &&
+  requestedLine !== undefined &&
+  requestedLine.quantity === 1 &&
+  db.products.some(
+    (p) => p.id === requestedLine.productId && p.singlePen,
+  );
+
+const lockActive =
+  isSinglePenOrder &&
+  isPriceLockActive(
     lastSinglePenDispatch(history, db.products),
     new Date(),
   );

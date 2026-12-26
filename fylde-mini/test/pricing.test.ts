@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { db, resetDb } from "../src/db";
-import { computeTotals, isPriceLockActive } from "../src/lib/pricing";
+import {
+  computeTotals,
+  isPriceLockActive,
+  lastSinglePenDispatch,
+} from "../src/lib/pricing";
+import type { Order, OrderLine } from "../src/types";
 
 const DAY = 24 * 60 * 60 * 1000;
 const now = new Date("2027-01-20T10:00:00Z");
@@ -84,5 +89,65 @@ describe("computeTotals", () => {
     expect(t.subtotal).toBe("36.00");
     expect(t.vat).toBe("6.00");
     expect(t.total).toBe("40.99");
+  });
+});
+
+describe("lastSinglePenDispatch", () => {
+  const dispatched = new Date("2027-01-10T10:00:00Z");
+
+  const makeOrder = (
+    lines: OrderLine[],
+    dispatchedAt: Date | null = dispatched,
+  ): Order => ({
+    id: 1,
+    userId: "u_alice",
+    status: dispatchedAt ? "dispatched" : "pending",
+    lines,
+    ...computeTotals(lines, db.products, "4.99"),
+    createdAt: new Date("2027-01-09T10:00:00Z"),
+    dispatchedAt,
+    paymentId: dispatchedAt ? "test-payment" : null,
+  });
+
+  it("recognises a dispatched order containing exactly one pen", () => {
+    const order = makeOrder([
+      { productId: 1, quantity: 1, unitPrice: "149.00" },
+    ]);
+
+    expect(lastSinglePenDispatch([order], db.products)).toEqual(dispatched);
+  });
+
+  it("does not qualify an order containing multiple pens", () => {
+    const order = makeOrder([
+      { productId: 1, quantity: 2, unitPrice: "149.00" },
+    ]);
+
+    expect(lastSinglePenDispatch([order], db.products)).toBeNull();
+  });
+
+  it("does not qualify a pen ordered alongside another product", () => {
+    const order = makeOrder([
+      { productId: 1, quantity: 1, unitPrice: "149.00" },
+      { productId: 3, quantity: 1, unitPrice: "12.00" },
+    ]);
+
+    expect(lastSinglePenDispatch([order], db.products)).toBeNull();
+  });
+
+  it("does not qualify an order containing only non-pen products", () => {
+    const order = makeOrder([
+      { productId: 3, quantity: 1, unitPrice: "12.00" },
+    ]);
+
+    expect(lastSinglePenDispatch([order], db.products)).toBeNull();
+  });
+
+  it("does not qualify a single pen that has not been dispatched", () => {
+    const order = makeOrder(
+      [{ productId: 1, quantity: 1, unitPrice: "149.00" }],
+      null,
+    );
+
+    expect(lastSinglePenDispatch([order], db.products)).toBeNull();
   });
 });
