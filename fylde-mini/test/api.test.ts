@@ -44,4 +44,63 @@ describe("API", () => {
     );
     expect(res.status).toBe(400);
   });
+
+  it("allows a customer to view their own order", async () => {
+    const created = await post(
+      "/orders",
+      { lines: [{ productId: 1, quantity: 1 }] },
+      { "x-user-id": "u_alice" },
+    );
+
+    expect(created.status).toBe(201);
+
+    const json = (await created.json()) as { data: { id: number } };
+
+    const res = await app.request(`/orders/${json.data.id}`, {
+      headers: { "x-user-id": "u_alice" },
+    });
+
+    expect(res.status).toBe(200);
+    const order = (await res.json()) as {
+      data: { id: number; userId: string };
+    };
+
+    expect(order.data.id).toBe(json.data.id);
+    expect(order.data.userId).toBe("u_alice");
+  });
+
+  it("prevents a customer from viewing another customer's order", async () => {
+    const created = await post(
+      "/orders",
+      { lines: [{ productId: 1, quantity: 1 }] },
+      { "x-user-id": "u_alice" },
+    );
+
+    expect(created.status).toBe(201);
+
+    const json = (await created.json()) as { data: { id: number } };
+
+    const res = await app.request(`/orders/${json.data.id}`, {
+      headers: { "x-user-id": "u_bob" },
+    });
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "Not found" });
+  });
+
+  it("prevents unauthenticated users from viewing orders", async () => {
+    const created = await post(
+      "/orders",
+      { lines: [{ productId: 1, quantity: 1 }] },
+      { "x-user-id": "u_alice" },
+    );
+
+    expect(created.status).toBe(201);
+
+    const json = (await created.json()) as { data: { id: number } };
+
+    const res = await app.request(`/orders/${json.data.id}`);
+
+    expect(res.status).toBe(401);
+  });
 });
