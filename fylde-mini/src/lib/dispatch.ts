@@ -19,7 +19,42 @@ export function nextDispatchDate(
   approvedAt: Date,
   closures: string[] = [],
 ): string {
-  void approvedAt;
-  void closures;
-  throw new Error("Not implemented");
+  const formatter = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
+  });
+
+  const parts = formatter.formatToParts(approvedAt);
+
+  const year = Number(parts.find((p) => p.type === "year")?.value);
+  const month = Number(parts.find((p) => p.type === "month")?.value);
+  const day = Number(parts.find((p) => p.type === "day")?.value);
+  const hour = Number(parts.find((p) => p.type === "hour")?.value);
+
+  const candidate = new Date(Date.UTC(year, month - 1, day));
+  const closedDates = new Set(closures);
+
+  // Approvals at midday or later move to the following day.
+  if (hour >= 12) {
+    candidate.setUTCDate(candidate.getUTCDate() + 1);
+  }
+
+  // Move forward until an open weekday is found.
+  while (true) {
+    const weekday = candidate.getUTCDay();
+    const date = candidate.toISOString().slice(0, 10);
+
+    const isWeekend = weekday === 0 || weekday === 6;
+    const isClosed = closedDates.has(date);
+
+    if (!isWeekend && !isClosed) {
+      return date;
+    }
+
+    candidate.setUTCDate(candidate.getUTCDate() + 1);
+  }
 }
