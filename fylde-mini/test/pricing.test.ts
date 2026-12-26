@@ -150,4 +150,73 @@ describe("lastSinglePenDispatch", () => {
 
     expect(lastSinglePenDispatch([order], db.products)).toBeNull();
   });
+
+  it("returns the most recent dispatch rather than the first matching order", () => {
+    const olderDate = new Date("2027-01-10T10:00:00Z");
+    const newerDate = new Date("2027-01-15T10:00:00Z");
+
+    const olderOrder = makeOrder(
+      [{ productId: 1, quantity: 1, unitPrice: "149.00" }],
+      olderDate,
+    );
+
+    const newerOrder = {
+      ...makeOrder(
+        [{ productId: 1, quantity: 1, unitPrice: "149.00" }],
+        newerDate,
+      ),
+      id: 2,
+    };
+
+    expect(
+      lastSinglePenDispatch([olderOrder, newerOrder], db.products),
+    ).toEqual(newerDate);
+  });
+
+  it("returns the most recent dispatch regardless of array order", () => {
+    const olderDate = new Date("2027-01-10T10:00:00Z");
+    const newerDate = new Date("2027-01-15T10:00:00Z");
+
+    const olderOrder = makeOrder(
+      [{ productId: 1, quantity: 1, unitPrice: "149.00" }],
+      olderDate,
+    );
+
+    const newerOrder = {
+      ...makeOrder(
+        [{ productId: 1, quantity: 1, unitPrice: "149.00" }],
+        newerDate,
+      ),
+      id: 2,
+    };
+
+    expect(
+      lastSinglePenDispatch([newerOrder, olderOrder], db.products),
+    ).toEqual(newerDate);
+  });
+
+  it("ignores a more recent dispatch that does not qualify for the price lock", () => {
+    const eligibleDate = new Date("2027-01-10T10:00:00Z");
+    const ineligibleDate = new Date("2027-01-15T10:00:00Z");
+
+    const eligibleOrder = makeOrder(
+      [{ productId: 1, quantity: 1, unitPrice: "149.00" }],
+      eligibleDate,
+    );
+
+    const ineligibleOrder = {
+      ...makeOrder(
+        [{ productId: 1, quantity: 2, unitPrice: "149.00" }],
+        ineligibleDate,
+      ),
+      id: 2,
+    };
+
+    expect(
+      lastSinglePenDispatch(
+        [ineligibleOrder, eligibleOrder],
+        db.products,
+      ),
+    ).toEqual(eligibleDate);
+  });
 });

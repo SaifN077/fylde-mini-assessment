@@ -16,19 +16,30 @@ export function lastSinglePenDispatch(
     products.filter((p) => p.singlePen).map((p) => p.id),
   );
 
-  const match = orders.find((o) => {
-    const line = o.lines[0];
+  let latestDispatch: Date | null = null;
 
-    return (
-      o.dispatchedAt !== null &&
-      o.lines.length === 1 &&
-      line !== undefined &&
-      line.quantity === 1 &&
-      singlePenIds.has(line.productId)
-    );
-  });
+  for (const order of orders) {
+    const line = order.lines[0];
 
-  return match?.dispatchedAt ?? null;
+    if (
+      order.dispatchedAt === null ||
+      order.lines.length !== 1 ||
+      line === undefined ||
+      line.quantity !== 1 ||
+      !singlePenIds.has(line.productId)
+    ) {
+      continue;
+    }
+
+    if (
+      latestDispatch === null ||
+      order.dispatchedAt.getTime() > latestDispatch.getTime()
+    ) {
+      latestDispatch = order.dispatchedAt;
+    }
+  }
+
+  return latestDispatch;
 }
 
 /**
