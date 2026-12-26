@@ -9,9 +9,11 @@ describe("isPriceLockActive", () => {
   it("is off when there was no previous single pen", () => {
     expect(isPriceLockActive(null, now)).toBe(false);
   });
+
   it("is on 24 days after dispatch", () => {
     expect(isPriceLockActive(new Date(now.getTime() - 24 * DAY), now)).toBe(true);
   });
+
   it("is off 25 days and 1 hour after dispatch", () => {
     const dispatched = new Date(now.getTime() - 25 * DAY - 60 * 60 * 1000);
     expect(isPriceLockActive(dispatched, now)).toBe(false);
@@ -43,5 +45,17 @@ describe("computeTotals", () => {
     );
     expect(t.vat).toBe("2.00");
     expect(t.total).toBe("16.99");
+  });
+
+  it("adds delivery correctly for multiple units", () => {
+    const t = computeTotals(
+      [{ productId: 1, quantity: 2, unitPrice: "109.00" }],
+      db.products,
+      "4.99",
+    );
+
+    expect(t.subtotal).toBe("218.00");
+    expect(t.delivery).toBe("4.99");
+    expect(t.total).toBe("222.99");
   });
 });
