@@ -337,4 +337,21 @@ describe("API", () => {
     expect(payment.status).toBe(200);
     expect(db.users.find((u) => u.id === "u_alice")?.credit).toBe("5.00");
   });
+
+  it.each([0, -1, 1.5])(
+    "rejects an invalid order quantity of %s",
+    async (quantity) => {
+      const orderCount = db.orders.length;
+
+      const res = await post(
+        "/orders",
+        { lines: [{ productId: 1, quantity }] },
+        { "x-user-id": "u_alice" },
+      );
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "Invalid body" });
+      expect(db.orders.length).toBe(orderCount);
+    },
+  );
 });

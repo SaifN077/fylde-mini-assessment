@@ -46,12 +46,11 @@ const createOrderSchema = z.object({
     .array(
       z.object({
         productId: z.number(),
-        quantity: z.number(),
+        quantity: z.number().int().positive(),
       }),
     )
     .min(1),
 });
-
 app.post("/orders", async (c) => {
   const userId = c.get("userId");
   const parsed = createOrderSchema.safeParse(await c.req.json().catch(() => null));
