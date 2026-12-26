@@ -121,8 +121,14 @@ app.post("/webhooks/payment", async (c) => {
   if (!order) return c.json({ error: "Not found" }, 404);
 
   if (parsed.data.status === "paid") {
-    order.status = "paid";
-    order.paymentId = parsed.data.paymentId;
+  if (order.paymentId !== null ||
+      order.status === "paid" ||
+      order.status === "dispatched") {
+    return c.json({ ok: true });
+  }
+
+  order.status = "paid";
+  order.paymentId = parsed.data.paymentId;
 
     const customer = db.users.find((u) => u.id === order.userId);
     if (customer?.referredBy) {

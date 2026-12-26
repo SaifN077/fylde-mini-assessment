@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { app } from "../src/app";
-import { resetDb } from "../src/db";
+import { app, WEBHOOK_SECRET } from "../src/app";
+import { db, resetDb } from "../src/db";
 
 beforeEach(() => resetDb());
 
@@ -102,5 +102,115 @@ describe("API", () => {
     const res = await app.request(`/orders/${json.data.id}`);
 
     expect(res.status).toBe(401);
+  });
+
+  it("awards referral credit after a successful payment", async () => {
+    const created = await post(
+      "/orders",
+      { lines: [{ productId: 1, quantity: 1 }] },
+      { "x-user-id": "u_bob" },
+    );
+
+    expect(created.status).toBe(201);
+
+    const json = (await created.json()) as { data: { id: number } };
+
+    const res = await post(
+      "/webhooks/payment",
+      {
+        orderId: json.data.id,
+        paymentId: "payment-001",
+        status: "paid",
+      },
+      { "x-webhook-secret": WEBHOOK_SECRET },
+    );
+
+    expect(res.status).toBe(200);
+
+    const alice = db.users.find((u) => u.id === "u_alice");
+    const order = db.orders.find((o) => o.id === json.data.id);
+
+    expect(alice?.credit).toBe("5.00");
+    expect(order?.status).toBe("paid");
+    expect(order?.paymentId).toBe("payment-001");
+  });
+
+  it("does not award referral credit twice for a duplicate webhook", async () => {
+    const created = await post(
+      "/orders",
+      { lines: [{ productId: 1, quantity: 1 }] },
+      { "x-user-id": "u_bob" },
+    );
+
+    expect(created.status).toBe(201);
+
+    const json = (await created.json()) as { data: { id: number } };
+
+    const payment = {
+      orderId: json.data.id,
+      paymentId: "payment-002",
+      status: "paid",
+    };
+
+    const first = await post(
+      "/webhooks/payment",
+      payment,
+      { "x-webhook-secret": WEBHOOK_SECRET },
+    );
+
+    expect(first.status).toBe(200);
+    expect(db.users.find((u) => u.id === "u_alice")?.credit).toBe("5.00");
+
+    const duplicate = await post(
+      "/webhooks/payment",
+      payment,
+      { "x-webhook-secret": WEBHOOK_SECRET },
+    );
+
+    expect(duplicate.status).toBe(200);
+    expect(db.users.find((u) => u.id === "u_alice")?.credit).toBe("5.00");
+  });
+
+  it("does not change a dispatched order back to paid", async () => {
+    const created = await post(
+      "/orders",
+      { lines: [{ productId: 1, quantity: 1 }] },
+      { "x-user-id": "u_bob" },
+    );
+
+    expect(created.status).toBe(201);
+
+    const json = (await created.json()) as { data: { id: number } };
+
+    const payment = {
+      orderId: json.data.id,
+      paymentId: "payment-003",
+      status: "paid",
+    };
+
+    const first = await post(
+      "/webhooks/payment",
+      payment,
+      { "x-webhook-secret": WEBHOOK_SECRET },
+    );
+
+    expect(first.status).toBe(200);
+
+    const order = db.orders.find((o) => o.id === json.data.id);
+
+    if (!order) throw new Error("Order not found");
+
+    order.status = "dispatched";
+    order.dispatchedAt = new Date();
+
+    const duplicate = await post(
+      "/webhooks/payment",
+      payment,
+      { "x-webhook-secret": WEBHOOK_SECRET },
+    );
+
+    expect(duplicate.status).toBe(200);
+    expect(order.status).toBe("dispatched");
+    expect(db.users.find((u) => u.id === "u_alice")?.credit).toBe("5.00");
   });
 });
